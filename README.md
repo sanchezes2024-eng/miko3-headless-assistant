@@ -1,31 +1,79 @@
-# Miko3 Headless Voice Assistant
+# Miko3 Headless Assistant
 
-A standalone NLP & Speech server using [NLP.js](https://github.com) and [Vosk](https://alphacephei.com).
+A standalone, **text-only** NLP assistant server powered by [NLP.js](https://github.com/axa-group/nlp.js) and [Socket.IO](https://socket.io/).
 
-## 🛠️ Server Setup
-1. Place your training data in `corpus-en.json`.
-2. Download a model from [Vosk Models](https://alphacephei.commodels) and unzip to a folder named `/model`.
-3. Install: `npm install`
-4. Start: `node server.js`
+Vosk and all speech-recognition/audio-streaming code have been removed. Clients send text and receive text responses.
 
-## 🔌 How to Build a Client
-The server runs on [Socket.io](https://socket.io) at port `3000`.
+## Requirements
 
-### Option A: Audio Client (Voice)
-1. Capture audio at **16kHz, Mono, 16-bit PCM**.
-2. Emit raw buffers to the `audio-data` event.
-3. Listen for `voice-output` to receive the response.
+- Node.js 18 or newer
+- npm
 
-### Option B: Text Client (Chat)
-1. Emit a string to the `text-input` event.
-2. The server responds with a JSON object: `{ "text": "input", "answer": "response" }`.
+## Setup
 
-### Python Client Example
-```python
-import socketio
-sio = socketio.Client()
-sio.connect('http://localhost:3000')
-sio.emit('text-input', 'hello')
-@sio.on('voice-output')
-def on_message(data):
-    print(f"Assistant: {data['answer']}")
+1. Clone this repository.
+2. Install dependencies:
+
+   ```sh
+   npm install
+   ```
+
+3. Make sure `corpus-en.json` is in the project root.
+4. Start the server:
+
+   ```sh
+   npm start
+   ```
+
+On first startup, Miko3 trains from `corpus-en.json` and saves the trained model to `model.nlp`. Later startups load that saved model.
+
+The server listens on port `3000` by default. Set the `PORT` environment variable to use another port.
+
+## Socket.IO API
+
+Connect to the server using Socket.IO.
+
+### Send a message
+
+Emit `text-input` with a string:
+
+```js
+socket.emit('text-input', 'hello');
+```
+
+### Receive a response
+
+Listen for `assistant-response`:
+
+```js
+socket.on('assistant-response', (data) => {
+  console.log('You:', data.text);
+  console.log('Miko3:', data.answer);
+});
+```
+
+### Receive errors
+
+```js
+socket.on('assistant-error', (data) => {
+  console.error(data.error);
+});
+```
+
+## Minimal Node.js client
+
+```js
+const { io } = require('socket.io-client');
+
+const socket = io('http://localhost:3000');
+
+socket.on('connect', () => {
+  socket.emit('text-input', 'hello');
+});
+
+socket.on('assistant-response', (data) => {
+  console.log('Miko3:', data.answer);
+});
+```
+
+Install `socket.io-client` in the client project to run this example.
