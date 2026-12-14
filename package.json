@@ -1,12 +1,25 @@
 {
-  "name": "miko3",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "miko3-headless-assistant",
+  "version": "1.0.1",
+  "description": "A text-based headless NLP assistant powered by NLP.js and Socket.IO",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js"
   },
-  "keywords": [],
+  "keywords": [
+    "chatbot",
+    "nlp",
+    "assistant",
+    "node-nlp",
+    "socket.io"
+  ],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "node-nlp": "^4.27.0",
+    "socket.io": "^4.8.1"
+  }
 }
