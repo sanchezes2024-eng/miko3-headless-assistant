@@ -1,60 +1,74 @@
 const fs = require('fs');
+const http = require('http');
 const { NlpManager } = require('node-nlp');
 const { Server } = require('socket.io');
-const http = require('http');
-const vosk = require('vosk');
 
-// Setup NLP.js
-const manager = new NlpManager({ languages: ['en'], forceNER: true });
-const modelPath = './model.nlp';
+const PORT = Number(process.env.PORT) || 3000;
+const MODEL_PATH = './model.nlp';
+const CORPUS_PATH = './corpus-en.json';
 
-// Setup Vosk (Offline STT)
-vosk.setLogLevel(-1);
-if (!fs.existsSync('model')) {
-    console.error('Please download a Vosk model and name it "model"');
-    process.exit(1);
-}
-const voskModel = new vosk.Model('model');
-const rec = new vosk.Recognizer({ model: voskModel, sampleRate: 16000 });
-
-// Headless Server
-const httpServer = http.createServer();
-const io = new Server(httpServer, {
-    cors: { origin: "*" } // Allows any client to connect
+const manager = new NlpManager({
+    languages: ['en'],
+    forceNER: true
 });
 
-(async () => {
-    // Persistent Brain Logic
-    if (fs.existsSync(modelPath)) {
-        await manager.load(modelPath);
+const httpServer = http.createServer();
+const io = new Server(httpServer, {
+    cors: { origin: '*' }
+});
+
+async function handleText(socket, input) {
+    if (typeof input !== 'string' || !input.trim()) {
+        socket.emit('assistant-error', { error: 'text-input must contain a non-empty string.' });
+        return;
+    }
+
+    try {
+        const response = await manager.process('en', input.trim());
+        socket.emit('assistant-response', {
+            text: input.trim(),
+            answer: response.answer || 'No intent matched.'
+        });
+    } catch (error) {
+        console.error('NLP processing error:', error);
+        socket.emit('assistant-error', { error: 'Could not process that message.' });
+    }
+}
+
+async function start() {
+    if (fs.existsSync(MODEL_PATH)) {
+        await manager.load(MODEL_PATH);
+        console.log('Loaded trained NLP model.');
     } else {
-        await manager.addCorpus('./corpus-en.json');
+        if (!fs.existsSync(CORPUS_PATH)) {
+            throw new Error(`Training corpus not found: ${CORPUS_PATH}`);
+        }
+
+        await manager.addCorpus(CORPUS_PATH);
         await manager.train();
-        manager.save(modelPath);
+        manager.save(MODEL_PATH);
+        console.log('Trained and saved NLP model.');
     }
 
     io.on('connection', (socket) => {
-        console.log(`Client Connected: ${socket.id}`);
+        console.log(`Client connected: ${socket.id}`);
 
-        // Binary Audio Stream Handler
-        socket.on('audio-data', (data) => {
-            if (rec.acceptWaveform(data)) {
-                const result = rec.result().text;
-                if (result) handleText(socket, result);
-            }
+        socket.on('text-input', (input) => {
+            void handleText(socket, input);
         });
 
-        // Text Fallback (for text-only clients)
-        socket.on('text-input', (text) => handleText(socket, text));
+        socket.on('disconnect', () => {
+            console.log(`Client disconnected: ${socket.id}`);
+        });
     });
 
-    async function handleText(socket, text) {
-        const response = await manager.process('en', text);
-        socket.emit('voice-output', {
-            text: text,
-            answer: response.answer || "No intent matched."
-        });
-    }
+    httpServer.listen(PORT, '0.0.0.0', () => {
+        console.log(`Miko3 Headless Assistant listening on port ${PORT}`);
+        console.log('Text-only Socket.IO interface ready.');
+    });
+}
 
-    httpServer.listen(3000, () => console.log('Miko3 Headless Server: Port 3000'));
-})();
+start().catch((error) => {
+    console.error('Failed to start Miko3:', error);
+    process.exitCode = 1;
+});
